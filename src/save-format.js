@@ -1,3 +1,4 @@
+import { MATERIAL_ITEMS_BY_HASH } from './material-catalog.js'
 import { SUMMON_CATALOG } from './summon-catalog.js'
 
 const EMPTY_HASH = 0x887ae0b0
@@ -344,6 +345,12 @@ function parseInventory(uintUnits, intUnits, boolUnits) {
       active && completePair && quantityValue !== null && quantityValue >= 0 &&
       (activeFromQuantity || !stateMetadataAmbiguous)
     )
+    // Unowned catalog entries can become active through a positive quantity.
+    // Require complete records and unambiguous state; preserve all state fields.
+    const addable = Boolean(
+      !active && validHash && MATERIAL_ITEMS_BY_HASH.has(hashValue) &&
+      completePair && quantityValue === 0 && !stateMetadataAmbiguous
+    )
     return {
       unitId,
       hash: hash ? hashValue : null,
@@ -351,6 +358,7 @@ function parseInventory(uintUnits, intUnits, boolUnits) {
       quantity: quantityValue,
       active,
       editable,
+      addable,
       offset: quantity?.firstValueOffset ?? null,
     }
   })
@@ -847,10 +855,10 @@ function planItemQuantityChanges(parsed, changes) {
     if (seen.has(change.unitId)) fail('A bag item quantity was queued more than once.')
     seen.add(change.unitId)
     const row = rows.find((entry) => entry.unitId === change.unitId)
-    if (!row || !row.active || !row.editable || row.offset === null) fail('This bag item quantity cannot be safely changed.')
+    if (!row || !(row.editable || row.addable) || row.offset === null) fail('This bag item quantity cannot be safely changed.')
     if (change.quantity === row.quantity) continue
     patches.push({ offset: row.offset, value: change.quantity, type: 'int32' })
-    expected.push({ unitId: row.unitId, quantity: change.quantity })
+    expected.push({ unitId: row.unitId, hash: row.hash, quantity: change.quantity })
   }
   return { patches, expected }
 }
@@ -945,7 +953,7 @@ function verifyInventoryPlan(inventory, expected, cleared) {
 function verifyItemQuantityPlan(items, expected) {
   for (const change of expected) {
     const row = items.rows.find((entry) => entry.unitId === change.unitId)
-    if (!row || row.quantity !== change.quantity) {
+    if (!row || row.hash !== change.hash || row.quantity !== change.quantity || (change.quantity > 0 && !row.active)) {
       fail(`Read-back verification failed for bag item quantity in unit ${change.unitId}.`)
     }
   }

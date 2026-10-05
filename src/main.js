@@ -60,6 +60,7 @@ const state = {
   itemQuantityInputDrafts: {},
   inventoryFilter: { sigil: '', wrightstone: '', items: '' },
   itemListLimit: ITEM_LIST_PAGE_SIZE,
+  showUnownedItems: false,
   catalogDrafts: { sigil: null, wrightstone: null },
   nextDraftId: 1,
   openRawKind: '',
@@ -479,15 +480,16 @@ function renderInventoryCategory(kind) {
 function renderItemStacks() {
   const bucket = state.parsed.inventory.items
   const active = bucket.rows.filter((row) => row.active)
+  const visible = bucket.rows.filter((row) => row.active || (row.addable && (state.showUnownedItems || Object.hasOwn(state.itemQuantityDrafts, row.unitId) || Object.hasOwn(state.itemQuantityInputDrafts, row.unitId))))
   const search = state.inventoryFilter.items.trim().toLowerCase()
-  const matched = search ? active.filter((row) => {
+  const matched = search ? visible.filter((row) => {
     const item = materialItemForHash(row.hash)
     return [...(item ? allMaterialItemNames(item.name, state.language) : []), item?.id, row.hashText, row.unitId]
       .filter(Boolean)
       .join(' ')
       .toLowerCase()
       .includes(search)
-  }) : active
+  }) : visible
   const shown = matched.slice(0, state.itemListLimit)
   const locale = state.language === 'ja' ? 'ja-JP' : state.language === 'zh-CN' ? 'zh-CN' : state.language === 'zh-TW' ? 'zh-TW' : 'en-US'
   const rows = shown.map((row) => {
@@ -500,7 +502,7 @@ function renderItemStacks() {
     const inputValue = hasInputDraft
       ? state.itemQuantityInputDrafts[row.unitId]
       : quantity
-    const disabled = !row.editable || !state.parsed.checksumValid
+    const disabled = !(row.editable || row.addable) || !state.parsed.checksumValid
     const current = row.quantity === null ? localizeText('Unavailable', state.language) : row.quantity.toLocaleString(locale)
     const pending = hasInputDraft
       ? `${localizeText('Ready to apply', state.language)} ${inputValue || '—'}`
@@ -510,7 +512,7 @@ function renderItemStacks() {
     const searchNames = item ? allMaterialItemNames(item.name, state.language) : [label]
     const searchText = escapeHTML([...searchNames, label, itemCode, row.hashText, row.unitId].join(' ').toLowerCase())
     return `<article class="inventory-row item-quantity-row" data-inventory-row data-search="${searchText}">
-      <div class="inventory-item-copy"><strong>${escapeHTML(label)}</strong><small>${escapeHTML(itemCode)} · ${escapeHTML(localizeText('Unit', state.language))} ${row.unitId}</small><span>${escapeHTML(localizeText('Current amount', state.language))}: ${escapeHTML(current)}</span><span class="item-quantity-pending" data-role="item-quantity-input-status"${pending ? '' : ' hidden'}>${escapeHTML(pending)}</span>${row.editable ? '' : `<small>${escapeHTML(localizeText('Read-only: item or quantity fields are incomplete or ambiguous.', state.language))}</small>`}</div>
+      <div class="inventory-item-copy"><strong>${escapeHTML(label)}</strong><small>${escapeHTML(itemCode)} · ${escapeHTML(localizeText('Unit', state.language))} ${row.unitId}</small><span>${escapeHTML(localizeText('Current amount', state.language))}: ${escapeHTML(current)}</span><span class="item-quantity-pending" data-role="item-quantity-input-status"${pending ? '' : ' hidden'}>${escapeHTML(pending)}</span>${row.editable || row.addable ? '' : `<small>${escapeHTML(localizeText('Read-only: item or quantity fields are incomplete or ambiguous.', state.language))}</small>`}</div>
       <form class="item-quantity-form" data-role="item-quantity-form" data-unit-id="${row.unitId}">
         <label class="raw-field" for="item-quantity-${row.unitId}">${escapeHTML(localizeText('AMOUNT', state.language))}
           <input id="item-quantity-${row.unitId}" data-role="item-quantity-input" type="number" min="0" max="${MAX_ITEM_QUANTITY}" step="1" inputmode="numeric" value="${inputValue === null ? '' : escapeHTML(inputValue)}" ${disabled ? 'disabled' : ''} required />
@@ -526,7 +528,8 @@ function renderItemStacks() {
     : ''
   return `<section class="inventory-card stackable-items-card">
     <div class="inventory-card-heading"><div><p class="eyebrow">STACKABLE ITEMS</p><h3>Items and materials</h3></div><span class="inventory-capacity">${capText}</span></div>
-    <p class="inventory-help">Set quantities for existing materials, currency, consumables, and other stackable items. Only stacks already active in the save can be edited. The save field accepts 0–${MAX_ITEM_QUANTITY.toLocaleString('en-US')}.</p>
+    <p class="inventory-help">Set quantities for materials, currency, consumables, and other stackable items. Enable Show unowned items to add cataloged items with complete zero-quantity rows in this save. The save field accepts 0–${MAX_ITEM_QUANTITY.toLocaleString('en-US')}.</p>
+    <label class="item-quantity-bulk-help"><input data-role="show-unowned-items" type="checkbox" ${state.showUnownedItems ? 'checked' : ''} /> ${escapeHTML(localizeText('Show unowned items', state.language))}</label>
     <p class="item-quantity-bulk-help">Edit several amounts, then apply them together.</p>
     <div class="item-quantity-bulk-actions"><span data-role="item-quantity-input-count" aria-live="polite">${escapeHTML(itemQuantityInputCountLabel(itemQuantityInputCount()))}</span><button class="subtle-button item-quantity-bulk-apply" data-action="apply-all-item-quantities" type="button" ${itemQuantityInputCount() > 0 && state.parsed.checksumValid ? '' : 'disabled'}>Apply all amounts</button></div>
     <label class="search-box inventory-search"><span>⌕</span><input data-role="inventory-search" data-kind="items" type="search" placeholder="Search item names, IDs, hashes, or slot" value="${escapeHTML(state.inventoryFilter.items)}" autocomplete="off" /></label>
@@ -1028,6 +1031,12 @@ function bindEvents() {
     })
   })
 
+  app.querySelector('[data-role="show-unowned-items"]')?.addEventListener('change', (event) => {
+    state.showUnownedItems = event.currentTarget.checked
+    state.itemListLimit = ITEM_LIST_PAGE_SIZE
+    render()
+  })
+
   app.querySelectorAll('[data-role="item-quantity-form"]').forEach((form) => {
     form.addEventListener('submit', (event) => applyItemQuantity(event, form))
   })
@@ -1400,7 +1409,7 @@ function commitItemQuantityValues(values) {
     const validated = values.map(([unitIdText, textValue]) => {
       const unitId = Number(unitIdText)
       const row = state.parsed.inventory.items.rows.find((entry) => entry.unitId === unitId)
-      if (!row?.active || !row.editable) throw new Error('This bag item quantity cannot be safely changed.')
+      if (!row || !(row.editable || row.addable)) throw new Error('This bag item quantity cannot be safely changed.')
       const text = String(textValue).trim()
       if (!/^\d+$/.test(text)) {
         throw new Error(`Item quantity must be a whole number from 0 to ${MAX_ITEM_QUANTITY.toLocaleString('en-US')}.`)
