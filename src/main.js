@@ -183,18 +183,15 @@ function matchesSearchTerms(searchable, terms) {
   return terms.every((term) => normalized.includes(term))
 }
 
-function sigilCatalogResults({ name = '', primaryTrait = '' } = {}) {
-  const nameTerms = searchTerms(name)
+function sigilCatalogResults({ primaryTrait = '' } = {}) {
   const primaryTerms = searchTerms(primaryTrait)
-  if (!nameTerms.length && !primaryTerms.length) return []
+  if (!primaryTerms.length) return []
   const collator = new Intl.Collator(state.language === 'ja' ? 'ja' : state.language, { sensitivity: 'base', numeric: true })
   const matches = INVENTORY_CATALOG.sigils
     .filter((item) => {
-      const itemNames = [...allInventoryTermNames(item.name, 'sigil'), item.id, item.hash].join(' ')
       const primary = traitForHash(Number(item.primaryTraitHash))
       const primaryNames = allInventoryTermNames(primary?.name ?? item.primaryTraitName, 'trait').join(' ')
-      return matchesSearchTerms(itemNames, nameTerms)
-        && matchesSearchTerms(primaryNames, primaryTerms)
+      return matchesSearchTerms(primaryNames, primaryTerms)
     })
   const matchingFlexibleVariants = new Set(matches
     .filter((item) => !item.fixedSecondary && (item.secondaryTraitHashes?.length ?? 0) > 0)
@@ -550,7 +547,6 @@ function renderCatalogForm(kind) {
   const disabled = !state.parsed.checksumValid || remaining <= 0 || bucket.maxCount.ambiguous || bucket.serialAmbiguous
   const quantity = Math.max(1, Number.parseInt(draft.quantity, 10) || 1)
   const sigilSearch = {
-    name: String(draft.catalogNameSearch ?? ''),
     primaryTrait: String(draft.catalogPrimaryTraitSearch ?? ''),
   }
   const secondaryTraitSearch = String(draft.catalogSecondaryTraitSearch ?? '')
@@ -561,7 +557,7 @@ function renderCatalogForm(kind) {
     : `<option value="" disabled${item ? '' : ' selected'}>Choose a Wrightstone</option>${items.map((entry) => `<option value="${escapeHTML(entry.id)}"${entry.id === itemId ? ' selected' : ''}>${escapeHTML(itemLabel(kind, entry.hash))}</option>`).join('')}`
   const locale = state.language === 'ja' ? 'ja-JP' : state.language === 'zh-CN' ? 'zh-CN' : state.language === 'zh-TW' ? 'zh-TW' : 'en-US'
   const sigilSearchStatus = !hasSigilCatalogSearch
-    ? localizeText('Search by Sigil name or first trait. Use the second-trait search to filter its options.', state.language)
+    ? localizeText('Search by first trait. Use the second-trait search to filter its options.', state.language)
     : sigilResults.length === 0
       ? localizeText('No Sigils match this search.', state.language)
       : sigilResults.length > SIGIL_CATALOG_RESULT_LIMIT
@@ -604,7 +600,6 @@ function renderCatalogForm(kind) {
     </div>`
   return `<form class="raw-add-form" data-kind="${kind}">
     ${kind === 'sigil' ? `<div class="sigil-catalog-searches">
-      <label class="search-box sigil-catalog-search"><span>⌕</span><input data-role="sigil-search" data-search-field="name" name="catalogNameSearch" type="search" aria-label="${escapeHTML(localizeText('Search Sigil name', state.language))}" placeholder="${escapeHTML(localizeText('Search Sigil name', state.language))}" value="${escapeHTML(sigilSearch.name)}" autocomplete="off" /></label>
       <label class="search-box sigil-catalog-search"><span>⌕</span><input data-role="sigil-search" data-search-field="primaryTrait" name="catalogPrimaryTraitSearch" type="search" aria-label="${escapeHTML(localizeText('Search first trait', state.language))}" placeholder="${escapeHTML(localizeText('Search first trait', state.language))}" value="${escapeHTML(sigilSearch.primaryTrait)}" autocomplete="off" /></label>
     </div><p id="sigil-search-status" class="catalog-search-status" aria-live="polite">${escapeHTML(sigilSearchStatus)}</p>` : ''}
     <div class="raw-lane">
@@ -629,7 +624,6 @@ function rememberCatalogForm(form) {
     trait1Level: value('trait1Level'),
     trait2Hash: value('trait2Hash'),
     trait2Level: value('trait2Level'),
-    catalogNameSearch: value('catalogNameSearch'),
     catalogPrimaryTraitSearch: value('catalogPrimaryTraitSearch'),
     catalogSecondaryTraitSearch: value('catalogSecondaryTraitSearch'),
   }
@@ -1099,7 +1093,6 @@ function bindEvents() {
       const kind = form.dataset.kind
       const field = event.currentTarget.dataset.searchField
       const draftField = {
-        name: 'catalogNameSearch',
         primaryTrait: 'catalogPrimaryTraitSearch',
         secondaryTrait: 'catalogSecondaryTraitSearch',
       }[field]
