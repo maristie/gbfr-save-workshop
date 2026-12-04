@@ -77,6 +77,8 @@ const traitsByHash = new Map(INVENTORY_CATALOG.traits.map((trait) => [Number(tra
 const sigilsByHash = new Map(INVENTORY_CATALOG.sigils.map((item) => [Number(item.hash) >>> 0, item]))
 const wrightstonesByHash = new Map(INVENTORY_CATALOG.wrightstones.map((item) => [Number(item.hash) >>> 0, item]))
 const summonsByHash = new Map(SUMMON_CATALOG.summons.map((item) => [Number(item.hash) >>> 0, item]))
+// Ver. 2.1.1 types without cataloged roll pools are labeled but never offered for creation.
+const nameOnlySummonsByHash = new Map(SUMMON_CATALOG.nameOnlySummons.map((item) => [Number(item.hash) >>> 0, item]))
 const summonBonusesByHash = new Map(SUMMON_CATALOG.bonuses.map((item) => [Number(item.hash) >>> 0, item]))
 const duplicateSigilNames = new Set(INVENTORY_CATALOG.sigils
   .filter((item, index, items) => items.some((other, otherIndex) => otherIndex !== index && other.name === item.name))
@@ -126,7 +128,7 @@ function materialItemLabel(hash) {
 }
 
 function summonName(hash) {
-  const item = summonsByHash.get(hash >>> 0)
+  const item = summonsByHash.get(hash >>> 0) ?? nameOnlySummonsByHash.get(hash >>> 0)
   return item?.names[state.language] ?? item?.names.en ?? `${localizeText('Unknown summon', state.language)} (${hashToText(hash)})`
 }
 
@@ -764,6 +766,10 @@ function renderSummonsPanel() {
   const unavailable = bucket.supported
     ? bucket.unlocked ? '' : '<div class="alert alert-warning"><strong>Summons are not unlocked in this save.</strong> Obtain your first summon in Endless Ragnarok, then reopen the save.</div>'
     : `<div class="alert alert-warning"><strong>Summon creation is unavailable for this save.</strong> ${escapeHTML(bucket.reason)}</div>`
+  const hasNameOnlyTypes = bucket.supported && [...nameOnlySummonsByHash.keys()].some((hash) => bucket.registrations.has(hash))
+  const nameOnlyNote = hasNameOnlyTypes
+    ? '<p class="inventory-help">This save registers summon types added in Ver. 2.1.1. They are shown by name, but their roll pools are not cataloged yet, so they cannot be created here.</p>'
+    : ''
   return `<section class="inventory-workspace summons-workspace">
     <div class="inventory-intro"><div><p class="eyebrow">ENDLESS RAGNAROK</p><h2>Add summon stones.</h2></div><p>Choose a summon, then select both traits and levels from that stone’s cataloged natural roll pools. New stones use empty save slots. Export verifies the new record and checksum.</p></div>
     ${unavailable}
@@ -771,6 +777,7 @@ function renderSummonsPanel() {
       <section class="inventory-card summon-create-card">
         <div class="inventory-card-heading"><div><p class="eyebrow">SUMMON CATALOG</p><h3>Create a summon</h3></div><span class="inventory-capacity">${bucket.occupied} ${localizeText('owned', state.language)} · ${remaining} ${localizeText('empty', state.language)}</span></div>
         <p class="inventory-help">Trait and level options are limited to this summon’s cataloged natural roll pools. Field 1460 is a raw per-summon value; its meaning and valid in-game values are unconfirmed. Observed saves contain 0, 2, and 6.</p>
+        ${nameOnlyNote}
         <label class="search-box inventory-search"><span>⌕</span><input id="summon-search" type="search" placeholder="Search summon names or hashes" value="${escapeHTML(state.summonFilter)}" autocomplete="off" /></label>
         <form id="summon-add-form" class="raw-add-form">
           <div class="raw-lane"><label class="raw-field"><span>SUMMON TYPE *</span><select name="typeHash" ${disabled ? 'disabled' : ''} required>${typeOptions}</select></label><label class="raw-field"><span>QUANTITY *</span><input name="quantity" type="number" min="1" max="${Math.max(1, remaining)}" value="${quantity}" ${disabled ? 'disabled' : ''} required /></label></div>

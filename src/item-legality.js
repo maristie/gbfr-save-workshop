@@ -1,6 +1,10 @@
 import { INVENTORY_CATALOG } from './inventory-catalog.js'
 import { SUMMON_CATALOG } from './summon-catalog.js'
-import { SYNTHESIS_INPUT_TRAIT_HASHES, SYNTHESIS_OUTPUT_BY_PRIMARY_TRAIT } from './sigil-synthesis-catalog.js'
+import {
+  SYNTHESIS_INPUT_TRAIT_HASHES,
+  SYNTHESIS_OUTPUT_BY_PRIMARY_TRAIT,
+  SYNTHESIS_SAME_INPUT_ONLY_PAIRS,
+} from './sigil-synthesis-catalog.js'
 
 const EMPTY_HASH = 0x887ae0b0
 const WRIGHTSTONE_LEVEL_CAPS = [20, 15, 10]
@@ -11,6 +15,9 @@ const traitsByHash = new Set(INVENTORY_CATALOG.traits.map((trait) => Number(trai
 const synthesisInputTraits = new Set(SYNTHESIS_INPUT_TRAIT_HASHES.map(Number))
 const synthesisOutputs = new Map(Object.entries(SYNTHESIS_OUTPUT_BY_PRIMARY_TRAIT)
   .map(([traitHash, itemHash]) => [Number(traitHash), Number(itemHash)]))
+const traitPairKey = (first, second) => [first >>> 0, second >>> 0].sort((a, b) => a - b).join(':')
+const blockedSynthesisPairs = new Set(SYNTHESIS_SAME_INPUT_ONLY_PAIRS
+  .map(([first, second]) => traitPairKey(Number(first), Number(second))))
 const summonsByHash = new Map(SUMMON_CATALOG.summons.map((summon) => [Number(summon.hash) >>> 0, summon]))
 const summonBonusesByHash = new Map(SUMMON_CATALOG.bonuses.map((bonus) => [Number(bonus.hash) >>> 0, bonus]))
 
@@ -118,6 +125,13 @@ export function checkInventoryAdditionProducibility(addition) {
     && synthesisInputTraits.has(primaryHash)
     && synthesisInputTraits.has(secondary.hash)
     && synthesisOutputs.get(primaryHash) === itemHash) {
+    // Ver. 2.1.1's English notes bar results with a base Sigil's two traits,
+    // which would make a pair that inputs only carry together unreachable. The
+    // Japanese notes only require one trait from each base Sigil, which still
+    // allows it, so the pair needs review rather than a known conflict.
+    if (blockedSynthesisPairs.has(traitPairKey(primaryHash, secondary.hash))) {
+      return result('review', 'Ver. 2.1.1 changed how Sigil Synthesis picks traits, and the English and Japanese notes describe the rule differently. Cataloged synthesis inputs carry this trait pair only together, so whether synthesis can still create it is unconfirmed. Sigils synthesized before Ver. 2.1.1 may have it.')
+    }
     return result('match', 'The trait pair and Sigil type match a cataloged Sigil Synthesis route.')
   }
   if (item.fixedSecondary) {

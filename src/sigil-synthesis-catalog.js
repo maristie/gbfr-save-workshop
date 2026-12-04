@@ -170,3 +170,13 @@ export const SYNTHESIS_OUTPUT_BY_PRIMARY_TRAIT = {
   "0xF687C5EF": "0xD7ABBDCA",
   "0xFB572681": "0xEF70CA76"
 }
+
+// Ver. 2.1.1 (official update notes, Dec 2, 2026): the English notes say
+// synthesis no longer creates a Sigil with a base Sigil's two traits; the
+// Japanese notes say a result no longer takes both traits from one base Sigil.
+// Each unordered pair below lists a trait that occurs on the eligible inputs
+// above only together with the other trait. Under the English reading,
+// synthesis can no longer produce that pair; under the Japanese reading, it can.
+export const SYNTHESIS_SAME_INPUT_ONLY_PAIRS = [
+  ["0x57AB5B10", "0x5E422AE5"]
+]

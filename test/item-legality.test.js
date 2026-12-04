@@ -167,6 +167,34 @@ test('synthesis does not grant every known trait or every + template a route', (
   }
 })
 
+test('a Ver. 2.1.1 synthesis pair that inputs only carry together needs review', () => {
+  // Path to Mastery occurs on synthesis inputs only as the fixed secondary of
+  // Supplementary Damage V+ 0x1E2EBC39. The English notes would block
+  // {Supplementary DMG, Path to Mastery}; the Japanese notes would allow it.
+  const pathToMastery = 0x5e422ae5
+  const supplementaryDamage = 0x57ab5b10
+  const expected = {
+    status: 'review',
+    message: 'Ver. 2.1.1 changed how Sigil Synthesis picks traits, and the English and Japanese notes describe the rule differently. Cataloged synthesis inputs carry this trait pair only together, so whether synthesis can still create it is unconfirmed. Sigils synthesized before Ver. 2.1.1 may have it.',
+  }
+  assert.deepEqual(checkInventoryAdditionProducibility(sigilAddition(sigilByHash(0x2e3351e3), {
+    secondaryHash: supplementaryDamage,
+  })), expected)
+  assert.deepEqual(checkInventoryAdditionProducibility(sigilAddition(sigilByHash(0xe0294510), {
+    secondaryHash: pathToMastery,
+  })), expected)
+
+  // The natural fixed-secondary drop and other synthesis pairs are unaffected.
+  assert.equal(checkInventoryAdditionProducibility(sigilAddition(sigilByHash(0x1e2ebc39), {
+    secondaryHash: pathToMastery,
+  })).status, 'match')
+  for (const secondaryHash of [pathToMastery, 0xdc584f60]) {
+    assert.equal(checkInventoryAdditionProducibility(sigilAddition(sigilByHash(0x2e3351e3), {
+      secondaryHash,
+    })).status, 'match')
+  }
+})
+
 test('Wrightstone level caps are enforced and otherwise incomplete bonus pools need review', () => {
   const item = INVENTORY_CATALOG.wrightstones[0]
   assert.ok(item, 'expected a cataloged Wrightstone')
@@ -212,6 +240,51 @@ test('summon rolls outside their cataloged pool and invalid field 1460 values co
   assert.equal(checkSummonAdditionProducibility(summonAddition(summon, {
     field1460: -1,
   })).status, 'conflict')
+})
+
+test('Ver. 2.1.1 equip bonuses span the official pre- and post-adjustment maxima', () => {
+  const bonuses = new Map(SUMMON_CATALOG.bonuses.map((bonus) => [Number(bonus.hash) >>> 0, bonus]))
+  const revised = [
+    [0xa3e537b1, 0x1c02614a, 3000, 4000],
+    [0xa074a967, 0xfe898cd5, 30, 40],
+    [0xf0f77bc1, 0x60684f1b, 20, 22],
+    [0xaf39a3fb, 0x31ae119a, 30, 40],
+    [0x33c0d50c, 0x61d46be4, 30, 40],
+    [0x54b09a37, 0x6851ebae, 100, 120],
+    [0x9245dfa4, 0x36a671ff, 100, 120],
+    [0xce70c58a, 0xd59642c4, 100, 120],
+    [0x5a1d2c89, 0x9eeadc57, 100, 120],
+    [0xf2256e44, 0x2c0785cc, 5000, 6000],
+    [0x2ea9ca80, 0x61d16de9, 75, 85],
+  ]
+  for (const [previousHash, currentHash, previousMax, currentMax] of revised) {
+    const previous = bonuses.get(previousHash)
+    const current = bonuses.get(currentHash)
+    assert.ok(previous && current, `expected bonuses ${previousHash.toString(16)} and ${currentHash.toString(16)}`)
+    assert.equal(previous.values.at(-1), previousMax)
+    assert.equal(current.values.length, 3)
+    assert.equal(current.values[0], previousMax)
+    assert.equal(current.values.at(-1), currentMax)
+    assert.deepEqual(current.names, previous.names)
+    assert.equal(current.percent, previous.percent)
+  }
+})
+
+test('Ver. 2.1.1 summon types are labeled but not offered as natural-roll definitions', () => {
+  const rolled = new Set(SUMMON_CATALOG.summons.map((summon) => Number(summon.hash) >>> 0))
+  assert.equal(SUMMON_CATALOG.nameOnlySummons.length, 13)
+  for (const summon of SUMMON_CATALOG.nameOnlySummons) {
+    assert.equal(rolled.has(Number(summon.hash) >>> 0), false)
+    for (const language of ['en', 'ja', 'zh-CN', 'zh-TW']) assert.ok(summon.names[language])
+    assert.equal(checkSummonAdditionProducibility({
+      typeHash: Number(summon.hash),
+      mainTraitHash: 0x50079a1c,
+      mainLevel: 15,
+      bonusHash: 0x1c02614a,
+      bonusLevel: 2,
+      field1460: 0,
+    }).status, 'review')
+  }
 })
 
 test('hashes outside uint32 are rejected before catalog lookup', () => {

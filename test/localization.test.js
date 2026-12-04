@@ -82,6 +82,8 @@ test('producibility check labels and guidance are translated in every supported 
     'Catalog matches',
     'Known conflicts',
     'The trait pair and Sigil type match a cataloged Sigil Synthesis route.',
+    'Ver. 2.1.1 changed how Sigil Synthesis picks traits, and the English and Japanese notes describe the rule differently. Cataloged synthesis inputs carry this trait pair only together, so whether synthesis can still create it is unconfirmed. Sigils synthesized before Ver. 2.1.1 may have it.',
+    'This save registers summon types added in Ver. 2.1.1. They are shown by name, but their roll pools are not cataloged yet, so they cannot be created here.',
   ]
 
   for (const language of ['ja', 'zh-CN', 'zh-TW']) {
